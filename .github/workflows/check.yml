@@ -1,0 +1,33 @@
+name: Перевірка
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Запуск контейнерів
+        run: docker compose up -d --build
+
+      - name: Тести
+        run: docker compose run --rm -T app pytest --cov=src
+
+      - name: Застосунок відповідає
+        run: curl --fail --silent --show-error --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8000/docs --output /dev/null
+
+      - name: Створення замовлення
+        run: |
+          curl --fail --silent --show-error http://localhost:8000/orders \
+            --header 'Content-Type: application/json' \
+            --data '{"customer_id": 1, "address_id": 1, "restaurant_id": 1, "items": {"1": 2, "4": 1}, "payment_method": "card"}' \
+            | tee order.json
+          grep --quiet '"amount":"503.00"' order.json
+
+      - name: Журнал
+        if: always()
+        run: docker compose logs
